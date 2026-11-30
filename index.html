@@ -36,6 +36,8 @@ th{color:#8e8e93}
 .item{display:flex;justify-content:space-between;width:100%;background:#1c1c1e;color:#fff;margin-bottom:8px;padding:14px}
 .hint{color:#8e8e93;font-size:13px;margin:0}
 .hid{display:none}
+input.spunta{width:22px;height:22px;margin:0;padding:0;accent-color:#34c759}
+.manca{color:#ff9f0a;font-size:14px;text-align:right;margin-top:4px}
 </style></head><body>
 
 <div id="login" class="wrap hid"><div class="card">
@@ -136,13 +138,15 @@ async function nuova(tipo){const c=prompt(tipo==='epal'?'Buoni EPAL: per quale c
 function apri(i){cur=prefs[i];show('det');const ep=cur.tipo==='epal';
  $('titDet').textContent=(ep?'EPAL ':'')+cur.cliente;
  $('fViaggi').classList.toggle('hid',ep);$('fEpal').classList.toggle('hid',!ep);
- $('th').innerHTML=ep?'<tr><th>Data</th><th>DDT</th><th class="n">EPAL</th><th class="n">Euro</th></tr>':'<tr><th>Data</th><th>DDT</th><th>Partenza</th><th>Destinazione</th><th class="n">Prezzo</th><th>Note</th></tr>';
+ $('th').innerHTML=ep?'<tr><th>Data</th><th>DDT</th><th class="n">EPAL</th><th class="n">Euro</th></tr>':'<tr><th>📄</th><th>Data</th><th>DDT</th><th>Partenza</th><th>Destinazione</th><th class="n">Prezzo</th><th>Note</th></tr>';
  selCam=null;pulisci();$('fData').value=cur.mese===oggiMese()?oggi():cur.mese+'-01';disegna()}
 function chips(){$('chips').innerHTML=[{id:'',nome:'Io',colore:'#8e8e93'},...camion].map(c=>`<button class="chip ${(selCam||'')===c.id?'on':''}" style="background:${c.colore}" onclick="selCam='${c.id}'||null;chips()">${esc(c.nome)}</button>`).join('')}
 function disegna(){const ep=cur.tipo==='epal';const r=cur.righe=cur.righe||[];
  r.sort((a,b)=>(a.data||'').localeCompare(b.data||''));
- $('tb').innerHTML=r.map((x,i)=>`<tr onclick="modifica(${i})"><td style="${x.colore?'background:'+x.colore+';color:#fff':''}">${dataIt(x.data)}</td><td>${esc(x.ddt)}</td>${ep?`<td class="n">${x.epal}</td><td class="n">${eur(x.epal)}</td>`:`<td>${esc(x.partenza)}</td><td>${esc(x.destinazione)}</td><td class="n">${eur(x.prezzo)}</td><td class="nota">${esc(x.note)}</td>`}</tr>`).join('');
- $('tot').textContent=ep?`Totale: ${tot(cur)} EPAL = € ${eur(tot(cur))}`:`Totale: € ${eur(tot(cur))}`}
+ $('tb').innerHTML=r.map((x,i)=>`<tr onclick="modifica(${i})">${ep?'':`<td onclick="event.stopPropagation()"><input type="checkbox" class="spunta" ${x.bolla?'checked':''} onchange="spunta(${i},this.checked)"></td>`}<td style="${x.colore?'background:'+x.colore+';color:#fff':''}">${dataIt(x.data)}</td><td>${esc(x.ddt)}</td>${ep?`<td class="n">${x.epal}</td><td class="n">${eur(x.epal)}</td>`:`<td>${esc(x.partenza)}</td><td>${esc(x.destinazione)}</td><td class="n">${eur(x.prezzo)}</td><td class="nota">${esc(x.note)}</td>`}</tr>`).join('');
+ const mc=ep?0:r.filter(x=>!x.bolla).length;
+ $('tot').innerHTML=(ep?`Totale: ${tot(cur)} EPAL = € ${eur(tot(cur))}`:`Totale: € ${eur(tot(cur))}`)+(ep||!r.length?'':`<div class="manca">${mc?'Bolle cartacee mancanti: '+mc:'Tutte le bolle cartacee ci sono ✓'}</div>`)}
+function spunta(i,v){cur.righe[i].bolla=v;salva();disegna()}
 function pulisci(){editIdx=-1;['fDdt','fPart','fDest','fPrezzo','fNote','fEpal'].forEach(f=>$(f).value='');$('bSalva').textContent='Aggiungi';$('bAnn').classList.add('hid');$('bDelR').classList.add('hid');chips()}
 function modifica(i){const x=cur.righe[i];editIdx=i;$('fData').value=x.data;$('fDdt').value=x.ddt;
  if(cur.tipo==='epal')$('fEpal').value=x.epal;else{$('fPart').value=x.partenza;$('fDest').value=x.destinazione;$('fPrezzo').value=String(x.prezzo).replace('.',',');$('fNote').value=x.note||'';selCam=x.camion||null}
@@ -150,7 +154,7 @@ function modifica(i){const x=cur.righe[i];editIdx=i;$('fData').value=x.data;$('f
 function salvaRiga(){const ep=cur.tipo==='epal',nuovaR=editIdx<0;const x={data:$('fData').value,ddt:$('fDdt').value.trim()};
  if(!x.data)return alert('Manca la data');
  if(ep){x.epal=parseInt($('fEpal').value)||0;if(!x.epal)return alert('Inserisci il numero di EPAL')}
- else{const c=camion.find(c=>c.id===selCam);Object.assign(x,{partenza:$('fPart').value.trim(),destinazione:$('fDest').value.trim(),prezzo:num($('fPrezzo').value),note:$('fNote').value.trim(),camion:selCam||null,colore:c?c.colore:null})}
+ else{const c=camion.find(c=>c.id===selCam);Object.assign(x,{partenza:$('fPart').value.trim(),destinazione:$('fDest').value.trim(),prezzo:num($('fPrezzo').value),bolla:nuovaR?false:!!cur.righe[editIdx].bolla,note:$('fNote').value.trim(),camion:selCam||null,colore:c?c.colore:null})}
  if(nuovaR)cur.righe.push(x);else cur.righe[editIdx]=x;
  salva();const p=$('fPart').value;pulisci();if(nuovaR)$('fPart').value=p;disegna()}
 function delRiga(){if(!confirm('Eliminare questa riga?'))return;cur.righe.splice(editIdx,1);salva();pulisci();disegna()}

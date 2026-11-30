@@ -193,6 +193,7 @@ function compila(r){if(r.data)$('fData').value=r.data;if(r.ddt)$('fDdt').value=r
  $('bSalva').scrollIntoView({block:'center'})}
 
 // PDF (bianco, con le note)
+const IVA=22; // aliquota IVA in percentuale
 function pdf(){const{jsPDF}=window.jspdf;const d=new jsPDF();const ep=cur.tipo==='epal';const r=cur.righe||[];
  const pul=s=>String(s??'').replace(/€/g,'EUR');
  const tit=(ep?'Buoni EPAL ':'')+cur.cliente+' - '+nomeMese(cur.mese);
@@ -200,7 +201,9 @@ function pdf(){const{jsPDF}=window.jspdf;const d=new jsPDF();const ep=cur.tipo==
  d.autoTable({startY:22,
   head:[ep?['Data','DDT','N. EPAL','Euro']:['Data','DDT','Partenza','Destinazione','Prezzo','Note']],
   body:r.map(x=>ep?[dataIt(x.data),pul(x.ddt),x.epal,eur(x.epal)]:[dataIt(x.data),pul(x.ddt),pul(x.partenza),pul(x.destinazione),eur(x.prezzo),pul(x.note)]),
-  foot:[ep?['','Totale',tot(cur),eur(tot(cur))+' EUR']:['','','','Totale',eur(tot(cur))+' EUR','']],
+  foot:(()=>{const t=Math.round(tot(cur)*100)/100,iva=Math.round(t*IVA)/100,tt=t+iva;
+   return ep?[['','Totale',tot(cur),eur(t)+' EUR'],['','','IVA '+IVA+'%',eur(iva)+' EUR'],['','','Totale + IVA',eur(tt)+' EUR']]
+   :[['','','','Imponibile',eur(t)+' EUR',''],['','','','IVA '+IVA+'%',eur(iva)+' EUR',''],['','','','Totale + IVA',eur(tt)+' EUR','']]})(),
   headStyles:{fillColor:[60,60,60]},footStyles:{fillColor:[230,230,230],textColor:0},
   columnStyles:ep?{2:{halign:'right'},3:{halign:'right'}}:{4:{halign:'right'}},
   didParseCell:h=>{if(h.section==='body'&&h.column.index===0&&!ep&&r[h.row.index].colore){h.cell.styles.fillColor=r[h.row.index].colore;h.cell.styles.textColor=255}}});

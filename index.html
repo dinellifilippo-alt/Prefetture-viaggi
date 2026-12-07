@@ -54,6 +54,7 @@ input.spunta{width:22px;height:22px;margin:0;padding:0;accent-color:#34c759}
 <div class="voce"><input id="vHome" placeholder="Tronchetti bolla 12 camion Rossi 350 euro"><button onclick="veloce('vHome',true)">Vai</button></div>
 <p class="hint">Tocca il campo e detta col microfono della tastiera: cliente, bolla, camion, prezzo, "da ... a ...", "nota ...". Poi controlli la riga e tocchi Aggiungi.</p></div>
 <div id="lista"></div>
+<div id="riepCam"></div>
 <div class="row"><button onclick="nuova('viaggi')">+ Prefattura viaggi</button><button onclick="nuova('epal')">+ Buoni EPAL</button><button class="sec" onclick="$('cam').classList.toggle('hid')">Camion</button></div>
 <div id="cam" class="card hid" style="margin-top:12px">
 <b>Camion</b><div id="listaCam" style="margin:8px 0"></div>
@@ -70,8 +71,9 @@ input.spunta{width:22px;height:22px;margin:0;padding:0;accent-color:#34c759}
 <div id="fViaggi"><div class="g2"><input id="fPart" placeholder="Partenza"><input id="fDest" placeholder="Destinazione"></div>
 <input id="fPrezzo" placeholder="Prezzo €" inputmode="decimal">
 <input id="fNote" placeholder="Note (es. +50 € sabato)">
-<div id="chips"></div></div>
+<div class="row" style="align-items:center;margin-bottom:8px"><span class="hint">EPAL a debito:</span><span id="debBtns"></span></div></div>
 <input id="fEpal" class="hid" placeholder="Numero EPAL" inputmode="numeric">
+<div id="chips"></div>
 <div class="row"><button id="bSalva" onclick="salvaRiga()">Aggiungi</button><button id="bAnn" class="sec hid" onclick="pulisci()">Annulla</button><button id="bDelR" class="del hid" onclick="delRiga()">Elimina riga</button></div>
 </div>
 <div class="card"><table><thead id="th"></thead><tbody id="tb"></tbody></table><div class="tot" id="tot"></div></div>
@@ -98,7 +100,7 @@ const pad=n=>String(n).padStart(2,'0');
 const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 function oggiMese(){return iso(new Date()).slice(0,7)}
 function oggi(){return iso(new Date())}
-let uid,mese=oggiMese(),camion=[],prefs=[],cur=null,editIdx=-1,selCam=null;
+let uid,mese=oggiMese(),camion=[],prefs=[],cur=null,editIdx=-1,selCam=null,selDeb=null;
 function shift(m,n){let[y,mm]=m.split('-').map(Number);mm+=n;if(mm<1){mm=12;y--}if(mm>12){mm=1;y++}return y+'-'+pad(mm)}
 function nomeMese(m){const[y,mm]=m.split('-');return MESI[mm-1]+' '+y}
 function show(s){['login','home','det'].forEach(x=>$(x).classList.toggle('hid',x!==s))}
@@ -130,7 +132,7 @@ async function openMonth(m){mese=m;show('home');$('titMese').textContent=nomeMes
    for(const d of prima.docs){const p=d.data();await C('prefatture').add({cliente:p.cliente,tipo:p.tipo,mese:m,righe:[]})}
    await C('mesi').doc(m).set({creato:true});s=await C('prefatture').where('mese','==',m).get()}}
  prefs=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.cliente+a.tipo).localeCompare(b.cliente+b.tipo));
- $('lista').innerHTML=prefs.map((p,i)=>`<button class="item" onclick="apri(${i})"><span>${p.tipo==='epal'?'Buoni EPAL – ':''}${esc(p.cliente)}</span><span>${p.tipo==='epal'?tot(p)+' EPAL':'€ '+eur(tot(p))}</span></button>`).join('')||'<p>Nessuna prefattura per questo mese.</p>'}
+ $('lista').innerHTML=prefs.map((p,i)=>`<button class="item" onclick="apri(${i})"><span>${p.tipo==='epal'?'Buoni EPAL – ':''}${esc(p.cliente)}</span><span>${p.tipo==='epal'?tot(p)+' EPAL':'€ '+eur(tot(p))}</span></button>`).join('')||'<p>Nessuna prefattura per questo mese.</p>';riepCam()}
 async function nuova(tipo){const c=prompt(tipo==='epal'?'Buoni EPAL: per quale cliente?':'Nome del cliente:',tipo==='epal'?'Tronchetti':'');if(!c)return;
  await C('prefatture').add({cliente:c.trim(),tipo,mese,righe:[]});openMonth(mese)}
 
@@ -138,23 +140,40 @@ async function nuova(tipo){const c=prompt(tipo==='epal'?'Buoni EPAL: per quale c
 function apri(i){cur=prefs[i];show('det');const ep=cur.tipo==='epal';
  $('titDet').textContent=(ep?'EPAL ':'')+cur.cliente;
  $('fViaggi').classList.toggle('hid',ep);$('fEpal').classList.toggle('hid',!ep);
- $('th').innerHTML=ep?'<tr><th>Data</th><th>DDT</th><th class="n">EPAL</th><th class="n">Euro</th></tr>':'<tr><th>📄</th><th>Data</th><th>DDT</th><th>Partenza</th><th>Destinazione</th><th class="n">Prezzo</th><th>Note</th></tr>';
+ $('th').innerHTML=ep?'<tr><th>Data</th><th>DDT</th><th class="n">EPAL</th><th class="n">Euro</th></tr>':'<tr><th>📄</th><th>Data</th><th>DDT</th><th>Partenza</th><th>Destinazione</th><th class="n">Prezzo</th><th class="n">EP</th><th>Note</th></tr>';
  selCam=null;pulisci();$('fData').value=cur.mese===oggiMese()?oggi():cur.mese+'-01';disegna()}
 function chips(){$('chips').innerHTML=[{id:'',nome:'Io',colore:'#8e8e93'},...camion].map(c=>`<button class="chip ${(selCam||'')===c.id?'on':''}" style="background:${c.colore}" onclick="selCam='${c.id}'||null;chips()">${esc(c.nome)}</button>`).join('')}
+function debBtns(){$('debBtns').innerHTML=[64,66].map(n=>`<button class="chip ${selDeb===n?'on':''}" style="background:#3a3a3c;margin-bottom:0" onclick="selDeb=selDeb===${n}?null:${n};debBtns()">${n}</button>`).join('')}
 function disegna(){const ep=cur.tipo==='epal';const r=cur.righe=cur.righe||[];
  r.sort((a,b)=>(a.data||'').localeCompare(b.data||''));
- $('tb').innerHTML=r.map((x,i)=>`<tr onclick="modifica(${i})">${ep?'':`<td onclick="event.stopPropagation()"><input type="checkbox" class="spunta" ${x.bolla?'checked':''} onchange="spunta(${i},this.checked)"></td>`}<td style="${x.colore?'background:'+x.colore+';color:#fff':''}">${dataIt(x.data)}</td><td>${esc(x.ddt)}</td>${ep?`<td class="n">${x.epal}</td><td class="n">${eur(x.epal)}</td>`:`<td>${esc(x.partenza)}</td><td>${esc(x.destinazione)}</td><td class="n">${eur(x.prezzo)}</td><td class="nota">${esc(x.note)}</td>`}</tr>`).join('');
+ $('tb').innerHTML=r.map((x,i)=>`<tr onclick="modifica(${i})">${ep?'':`<td onclick="event.stopPropagation()"><input type="checkbox" class="spunta" ${x.bolla?'checked':''} onchange="spunta(${i},this.checked)"></td>`}<td style="${x.colore?'background:'+x.colore+';color:#fff':''}">${dataIt(x.data)}</td><td>${esc(x.ddt)}</td>${ep?`<td class="n">${x.epal}</td><td class="n">${eur(x.epal)}</td>`:`<td>${esc(x.partenza)}</td><td>${esc(x.destinazione)}</td><td class="n">${eur(x.prezzo)}</td><td class="n">${x.deb||''}</td><td class="nota">${esc(x.note)}</td>`}</tr>`).join('');
  const mc=ep?0:r.filter(x=>!x.bolla).length;
- $('tot').innerHTML=(ep?`Totale: ${tot(cur)} EPAL = € ${eur(tot(cur))}`:`Totale: € ${eur(tot(cur))}`)+(ep||!r.length?'':`<div class="manca">${mc?'Bolle cartacee mancanti: '+mc:'Tutte le bolle cartacee ci sono ✓'}</div>`)}
+ $('tot').innerHTML=(ep?`Totale: ${tot(cur)} EPAL = € ${eur(tot(cur))}`:`Totale: € ${eur(tot(cur))}`)+(ep||!r.length?'':`<div class="manca">${mc?'Bolle cartacee mancanti: '+mc:'Tutte le bolle cartacee ci sono ✓'}</div>`+debTot(r)+totCam(r))}
+const nomeCam=id=>{const c=camion.find(c=>c.id===id);return c?c.nome:'Io'};
+const colCam=id=>{const c=camion.find(c=>c.id===id);return c?c.colore:'#8e8e93'};
+const pill=(id,t)=>`<span class="chip" style="display:inline-block;padding:3px 8px;margin:4px 0 0 6px;background:${colCam(id)}">${esc(nomeCam(id))} ${t}</span>`;
+function gruppi(r,f){const g={};r.forEach(x=>{const k=x.camion||'';g[k]=(g[k]||0)+f(x)});return g}
+function totCam(r){const g=gruppi(r,x=>x.prezzo||0);const k=Object.keys(g);if(k.length<2&&!k[0])return'';
+ return `<div class="manca" style="color:#f2f2f7">Totale per camion: `+k.map(id=>pill(id,'€ '+eur(g[id]))).join('')+'</div>'}
+function riepCam(){const tutte=prefs.filter(p=>p.tipo!=='epal').flatMap(p=>p.righe||[]);
+ if(!tutte.length){$('riepCam').innerHTML='';return}
+ const ids=Object.keys(gruppi(tutte,()=>0));
+ $('riepCam').innerHTML=`<div class="card" style="margin-top:12px"><b>Riepilogo camion del mese</b>`+ids.map(id=>{const r=tutte.filter(x=>(x.camion||'')===id);
+  const ep=r.reduce((s,x)=>s+(x.deb||0),0),eu=r.reduce((s,x)=>s+(x.prezzo||0),0);
+  return `<div class="row" style="align-items:center;justify-content:space-between;margin-top:8px"><span><span class="chip" style="display:inline-block;padding:3px 8px;margin:0;background:${colCam(id)}">${esc(nomeCam(id))}</span> ${r.length} viaggi · € ${eur(eu)}${ep?' · '+ep+' EPAL':''}</span>${id?`<button class="sec" onclick="pdfCamion('${id}')">PDF senza prezzi</button>`:''}</div>`}).join('')+'</div>'}
+function debTot(r){const g={};r.forEach(x=>{if(!x.deb)return;const k=x.camion||'';g[k]=(g[k]||0)+x.deb});
+ const k=Object.keys(g);if(!k.length)return'';
+ return `<div class="manca" style="color:#f2f2f7">EPAL a debito: `+k.map(id=>{const c=camion.find(c=>c.id===id);return `<span class="chip" style="display:inline-block;padding:3px 8px;margin:4px 0 0 6px;background:${c?c.colore:'#8e8e93'}">${c?esc(c.nome):'Io'} ${g[id]}</span>`}).join('')+'</div>'}
 function spunta(i,v){cur.righe[i].bolla=v;salva();disegna()}
-function pulisci(){editIdx=-1;['fDdt','fPart','fDest','fPrezzo','fNote','fEpal'].forEach(f=>$(f).value='');$('bSalva').textContent='Aggiungi';$('bAnn').classList.add('hid');$('bDelR').classList.add('hid');chips()}
+function pulisci(){editIdx=-1;selDeb=null;debBtns();['fDdt','fPart','fDest','fPrezzo','fNote','fEpal'].forEach(f=>$(f).value='');$('bSalva').textContent='Aggiungi';$('bAnn').classList.add('hid');$('bDelR').classList.add('hid');chips()}
 function modifica(i){const x=cur.righe[i];editIdx=i;$('fData').value=x.data;$('fDdt').value=x.ddt;
- if(cur.tipo==='epal')$('fEpal').value=x.epal;else{$('fPart').value=x.partenza;$('fDest').value=x.destinazione;$('fPrezzo').value=String(x.prezzo).replace('.',',');$('fNote').value=x.note||'';selCam=x.camion||null}
+ selCam=x.camion||null;if(cur.tipo==='epal')$('fEpal').value=x.epal;else{selDeb=x.deb||null;debBtns();$('fPart').value=x.partenza;$('fDest').value=x.destinazione;$('fPrezzo').value=String(x.prezzo).replace('.',',');$('fNote').value=x.note||'';selCam=x.camion||null}
  $('bSalva').textContent='Salva modifica';$('bAnn').classList.remove('hid');$('bDelR').classList.remove('hid');chips();scrollTo(0,0)}
 function salvaRiga(){const ep=cur.tipo==='epal',nuovaR=editIdx<0;const x={data:$('fData').value,ddt:$('fDdt').value.trim()};
  if(!x.data)return alert('Manca la data');
+ const c=camion.find(c=>c.id===selCam);x.camion=selCam||null;x.colore=c?c.colore:null;
  if(ep){x.epal=parseInt($('fEpal').value)||0;if(!x.epal)return alert('Inserisci il numero di EPAL')}
- else{const c=camion.find(c=>c.id===selCam);Object.assign(x,{partenza:$('fPart').value.trim(),destinazione:$('fDest').value.trim(),prezzo:num($('fPrezzo').value),bolla:nuovaR?false:!!cur.righe[editIdx].bolla,note:$('fNote').value.trim(),camion:selCam||null,colore:c?c.colore:null})}
+ else{if(nuovaR&&!selDeb)return alert('Scegli se addebitare 64 o 66 EPAL');Object.assign(x,{deb:selDeb||null,partenza:$('fPart').value.trim(),destinazione:$('fDest').value.trim(),prezzo:num($('fPrezzo').value),bolla:nuovaR?false:!!cur.righe[editIdx].bolla,note:$('fNote').value.trim()})}
  if(nuovaR)cur.righe.push(x);else cur.righe[editIdx]=x;
  salva();const p=$('fPart').value;pulisci();if(nuovaR)$('fPart').value=p;disegna()}
 function delRiga(){if(!confirm('Eliminare questa riga?'))return;cur.righe.splice(editIdx,1);salva();pulisci();disegna()}
@@ -176,7 +195,7 @@ function capisci(t){const r={};let m;
  else if(m=s.match(/\s(?:il|del|giorno)\s(\d{1,2})\s/)){d.setDate(parseInt(m[1]));r.data=iso(d);via(m[0])}
  const cm=[...camion].sort((a,b)=>b.nome.length-a.nome.length).find(c=>s.includes(' '+c.nome.toLowerCase()+' '));
  if(cm){r.camion=cm.id;via(' '+cm.nome.toLowerCase()+' ')}
- const cl=prefs.filter(p=>r.epal?p.tipo==='epal':p.tipo!=='epal').sort((a,b)=>b.cliente.length-a.cliente.length).find(p=>s.includes(' '+p.cliente.toLowerCase()+' '));
+ const cl=prefs.filter(p=>(r.epal&&!r.prezzo)?p.tipo==='epal':p.tipo!=='epal').sort((a,b)=>b.cliente.length-a.cliente.length).find(p=>s.includes(' '+p.cliente.toLowerCase()+' '));
  if(cl){r.pref=cl;via(' '+cl.cliente.toLowerCase()+' ')}
  s=s.replace(/\s+/g,' ');
  m=s.match(/\sda\s(.+?)\s(?:a|ad|per)\s(.+?)(?=\s(?:con|col|camion|bolla|ddt|prezzo|euro|il|del|fatto)\s|\s$)/);
@@ -189,8 +208,22 @@ function compila(r){if(r.data)$('fData').value=r.data;if(r.ddt)$('fDdt').value=r
  if(cur.tipo==='epal'){if(r.epal)$('fEpal').value=r.epal}
  else{if(r.partenza)$('fPart').value=r.partenza;if(r.destinazione)$('fDest').value=r.destinazione;
   if(r.prezzo)$('fPrezzo').value=String(r.prezzo).replace('.',',');if(r.note)$('fNote').value=r.note;
-  if(r.camion){selCam=r.camion;chips()}}
+  if(r.epal===64||r.epal===66){selDeb=r.epal;debBtns()}}
+ if(r.camion){selCam=r.camion;chips()}
  $('bSalva').scrollIntoView({block:'center'})}
+
+// PDF PER CAMION (senza prezzi, da mandare al camion)
+function pdfCamion(id){const{jsPDF}=window.jspdf;const d=new jsPDF();
+ const r=prefs.filter(p=>p.tipo!=='epal').flatMap(p=>(p.righe||[]).filter(x=>(x.camion||'')===id).map(x=>({...x,cliente:p.cliente}))).sort((a,b)=>(a.data||'').localeCompare(b.data||''));
+ const ep=r.reduce((s,x)=>s+(x.deb||0),0);
+ const tit='Viaggi '+nomeCam(id)+' - '+nomeMese(mese);
+ d.setFontSize(14);d.text(tit,14,15);
+ d.autoTable({startY:22,head:[['Data','Cliente','DDT','Partenza','Destinazione','EPAL']],
+  body:r.map(x=>[dataIt(x.data),x.cliente,x.ddt,x.partenza,x.destinazione,x.deb||'']),
+  foot:[['','',r.length+' viaggi','','Totale EPAL',ep]],
+  headStyles:{fillColor:[60,60,60]},footStyles:{fillColor:[230,230,230],textColor:0},columnStyles:{5:{halign:'right'}}});
+ const nome=tit.split(' ').join('_')+'.pdf';const f=new File([d.output('blob')],nome,{type:'application/pdf'});
+ if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(()=>{});else d.save(nome)}
 
 // PDF (bianco, con le note)
 const IVA=22; // aliquota IVA in percentuale
@@ -206,7 +239,7 @@ function pdf(){const{jsPDF}=window.jspdf;const d=new jsPDF();const ep=cur.tipo==
    :[['','','','Imponibile',eur(t)+' EUR',''],['','','','IVA '+IVA+'%',eur(iva)+' EUR',''],['','','','Totale + IVA',eur(tt)+' EUR','']]})(),
   headStyles:{fillColor:[60,60,60]},footStyles:{fillColor:[230,230,230],textColor:0},
   columnStyles:ep?{2:{halign:'right'},3:{halign:'right'}}:{4:{halign:'right'}},
-  didParseCell:h=>{if(h.section==='body'&&h.column.index===0&&!ep&&r[h.row.index].colore){h.cell.styles.fillColor=r[h.row.index].colore;h.cell.styles.textColor=255}}});
+  didParseCell:h=>{if(h.section==='body'&&h.column.index===0&&r[h.row.index].colore){h.cell.styles.fillColor=r[h.row.index].colore;h.cell.styles.textColor=255}}});
  const nome=tit.split(' ').join('_')+'.pdf';const f=new File([d.output('blob')],nome,{type:'application/pdf'});
  if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(()=>{});else d.save(nome)}
 </script>

@@ -56,6 +56,7 @@ input.spunta{width:22px;height:22px;margin:0;padding:0;accent-color:#34c759}
 <div id="lista"></div>
 <div id="riepCam"></div>
 <div class="row"><button onclick="nuova('viaggi')">+ Prefattura viaggi</button><button onclick="nuova('epal')">+ Buoni EPAL</button><button class="sec" onclick="$('cam').classList.toggle('hid')">Camion</button></div>
+<button style="width:100%;margin-top:10px" onclick="pdfMese()">📄 PDF unico del mese (tutte le prefatture)</button>
 <div id="cam" class="card hid" style="margin-top:12px">
 <b>Camion</b><div id="listaCam" style="margin:8px 0"></div>
 <div class="g2"><input id="camNome" placeholder="Nome camion"><select id="camCol"><option value="#ff9500">Arancione</option><option value="#ff3b30">Rosso</option><option value="#af52de">Viola</option><option value="#007aff">Blu</option><option value="#34c759">Verde</option></select></div>
@@ -227,20 +228,36 @@ function pdfCamion(id){const{jsPDF}=window.jspdf;const d=new jsPDF();
 
 // PDF (bianco, con le note)
 const IVA=22; // aliquota IVA in percentuale
-function pdf(){const{jsPDF}=window.jspdf;const d=new jsPDF();const ep=cur.tipo==='epal';const r=cur.righe||[];
+function scriviPdf(d,p){const ep=p.tipo==='epal';const r=[...(p.righe||[])].sort((a,b)=>(a.data||'').localeCompare(b.data||''));
  const pul=s=>String(s??'').replace(/€/g,'EUR');
- const tit=(ep?'Buoni EPAL ':'')+cur.cliente+' - '+nomeMese(cur.mese);
+ const tit=(ep?'Buoni EPAL ':'')+p.cliente+' - '+nomeMese(p.mese);
  d.setFontSize(14);d.text(tit,14,15);
+ const t=Math.round(tot(p)*100)/100,iva=Math.round(t*IVA)/100,tt=t+iva;
  d.autoTable({startY:22,
   head:[ep?['Data','DDT','N. EPAL','Euro']:['Data','DDT','Partenza','Destinazione','Prezzo','Note']],
   body:r.map(x=>ep?[dataIt(x.data),pul(x.ddt),x.epal,eur(x.epal)]:[dataIt(x.data),pul(x.ddt),pul(x.partenza),pul(x.destinazione),eur(x.prezzo),pul(x.note)]),
-  foot:(()=>{const t=Math.round(tot(cur)*100)/100,iva=Math.round(t*IVA)/100,tt=t+iva;
-   return ep?[['','Totale',tot(cur),eur(t)+' EUR'],['','','IVA '+IVA+'%',eur(iva)+' EUR'],['','','Totale + IVA',eur(tt)+' EUR']]
-   :[['','','','Imponibile',eur(t)+' EUR',''],['','','','IVA '+IVA+'%',eur(iva)+' EUR',''],['','','','Totale + IVA',eur(tt)+' EUR','']]})(),
+  foot:ep?[['','Totale',tot(p),eur(t)+' EUR'],['','','IVA '+IVA+'%',eur(iva)+' EUR'],['','','Totale + IVA',eur(tt)+' EUR']]
+   :[['','','','Imponibile',eur(t)+' EUR',''],['','','','IVA '+IVA+'%',eur(iva)+' EUR',''],['','','','Totale + IVA',eur(tt)+' EUR','']],
   headStyles:{fillColor:[60,60,60]},footStyles:{fillColor:[230,230,230],textColor:0},
   columnStyles:ep?{2:{halign:'right'},3:{halign:'right'}}:{4:{halign:'right'}},
   didParseCell:h=>{if(h.section==='body'&&h.column.index===0&&r[h.row.index].colore){h.cell.styles.fillColor=r[h.row.index].colore;h.cell.styles.textColor=255}}});
- const nome=tit.split(' ').join('_')+'.pdf';const f=new File([d.output('blob')],nome,{type:'application/pdf'});
+ return tit}
+function condividi(d,tit){const nome=tit.split(' ').join('_')+'.pdf';const f=new File([d.output('blob')],nome,{type:'application/pdf'});
  if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(()=>{});else d.save(nome)}
+function pdf(){const{jsPDF}=window.jspdf;const d=new jsPDF();condividi(d,scriviPdf(d,cur))}
+// UN SOLO PDF CON TUTTE LE PREFATTURE DEL MESE, UNA PER PAGINA
+function pdfMese(){const piene=prefs.filter(p=>(p.righe||[]).length);
+ if(!piene.length)return alert('Nessuna prefattura con viaggi in questo mese');
+ const{jsPDF}=window.jspdf;const d=new jsPDF();
+ piene.forEach((p,i)=>{if(i)d.addPage();scriviPdf(d,p)});
+ // ultima pagina: totale di tutte le prefatture (viaggi e Buoni EPAL)
+ d.addPage();d.setFontSize(14);d.text('Totale di tutte le prefatture - '+nomeMese(mese),14,15);
+ let T=0,I=0;const righe=piene.map(p=>{const t=Math.round(tot(p)*100)/100,iva=Math.round(t*IVA)/100;T+=t;I+=iva;
+  return [(p.tipo==='epal'?'Buoni EPAL ':'')+p.cliente,eur(t)+' EUR',eur(iva)+' EUR',eur(t+iva)+' EUR']});
+ d.autoTable({startY:22,head:[['Prefattura','Imponibile','IVA '+IVA+'%','Totale + IVA']],body:righe,
+  foot:[['Totale mese',eur(T)+' EUR',eur(I)+' EUR',eur(T+I)+' EUR']],
+  headStyles:{fillColor:[60,60,60]},footStyles:{fillColor:[230,230,230],textColor:0},
+  columnStyles:{1:{halign:'right'},2:{halign:'right'},3:{halign:'right'}}});
+ condividi(d,'Prefatture '+nomeMese(mese))}
 </script>
 </body></html>
